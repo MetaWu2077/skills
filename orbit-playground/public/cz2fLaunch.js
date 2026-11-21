@@ -29,7 +29,7 @@ export const LAUNCH_EVENTS = [
     clock1: 90,
     kicker: "长征二号F · 程序转弯",
     title: "程序转弯",
-    status: "爬升一段后开始低头，持续转弯直到二级关机",
+    status: "爬升后向东右转，持续低头直到二级关机",
   },
   {
     id: "boosters",
@@ -206,19 +206,15 @@ export function createCz2fLaunch({
     insertionPoint?.clone?.() ||
     latLonToVector3(padLatitude + 8, padLongitude + 6, orbitRadius);
   const insertDir = insertion.clone().normalize();
-  const pitchDir = insertion.clone().sub(pad);
-  pitchDir.addScaledVector(padNormal, -pitchDir.dot(padNormal));
+  const pitchDir = new THREE.Vector3().crossVectors(WORLD_UP, padNormal);
   if (pitchDir.lengthSq() < 1e-8) {
-    pitchDir.set(0, 0, 1);
+    pitchDir.set(1, 0, 0);
   }
   pitchDir.normalize();
 
-  const profileSide = new THREE.Vector3().crossVectors(padNormal, pitchDir);
+  const profileSide = new THREE.Vector3().crossVectors(pitchDir, padNormal);
   if (profileSide.lengthSq() < 1e-8) {
-    profileSide.crossVectors(padNormal, WORLD_UP);
-  }
-  if (profileSide.lengthSq() < 1e-8) {
-    profileSide.set(1, 0, 0);
+    profileSide.set(0, 0, 1);
   }
   profileSide.normalize();
 
@@ -456,7 +452,6 @@ export function createCz2fLaunch({
     const altitude = THREE.MathUtils.lerp(1.0034, orbitRadius, climb ** 1.08);
     const pathT = THREE.MathUtils.smootherstep(t, 0.08, 0.98);
     slerpDir(radial, padNormal, insertDir, pathT);
-    vehiclePos.copy(radial).multiplyScalar(altitude);
     downrange.copy(pitchDir).addScaledVector(radial, -pitchDir.dot(radial));
     if (downrange.lengthSq() < 1e-8) {
       downrange.copy(pitchDir);
@@ -471,6 +466,11 @@ export function createCz2fLaunch({
       .multiplyScalar(Math.cos(gamma))
       .addScaledVector(downrange, Math.sin(gamma))
       .normalize();
+    vehiclePos
+      .copy(radial)
+      .addScaledVector(downrange, Math.sin(gamma) * 0.03)
+      .normalize()
+      .multiplyScalar(altitude);
     quat.setFromUnitVectors(Y_UP, axisDir);
     vehicle.position.copy(vehiclePos);
     vehicle.quaternion.copy(quat);
@@ -551,7 +551,7 @@ export function createCz2fLaunch({
     if (craftSep > 0.05) {
       follow.addScaledVector(axisDir, craftSep * 0.04);
     }
-    viewSide.crossVectors(radial, downrange);
+    viewSide.crossVectors(downrange, radial);
     if (viewSide.lengthSq() < 1e-8) {
       viewSide.copy(profileSide);
     }
