@@ -29,7 +29,7 @@ export const LAUNCH_EVENTS = [
     clock1: 90,
     kicker: "长征二号F · 程序转弯",
     title: "程序转弯",
-    status: "从垂直逐渐低头，转入入轨方向",
+    status: "爬升一段后开始低头，持续转弯直到二级关机",
   },
   {
     id: "boosters",
@@ -69,7 +69,7 @@ export const LAUNCH_EVENTS = [
     clock1: 486,
     kicker: "长征二号F · T+7 min 50 s",
     title: "二级关机",
-    status: "二级主机关机，进入滑行段",
+    status: "二级关机，箭体接近水平",
   },
   {
     id: "sep",
@@ -173,7 +173,7 @@ function sepAmount(local) {
 }
 
 export function launchOrbitBlend(progress) {
-  return THREE.MathUtils.smootherstep(THREE.MathUtils.clamp(progress, 0, 1), 0.72, 1);
+  return THREE.MathUtils.smootherstep(THREE.MathUtils.clamp(progress, 0, 1), 0.82, 1);
 }
 
 function slerpDir(out, from, to, amount) {
@@ -395,6 +395,9 @@ export function createCz2fLaunch({
   };
   const axisDir = new THREE.Vector3();
   const vehiclePos = new THREE.Vector3();
+  const radial = new THREE.Vector3();
+  const downrange = new THREE.Vector3();
+  const viewSide = new THREE.Vector3();
   const quat = new THREE.Quaternion();
   let orbitBlend = 0;
 
@@ -451,9 +454,23 @@ export function createCz2fLaunch({
 
     const climb = THREE.MathUtils.smoothstep(t, 0.018, 1);
     const altitude = THREE.MathUtils.lerp(1.0034, orbitRadius, climb ** 1.08);
-    const turn = THREE.MathUtils.smootherstep(t, 0.1, 0.98);
-    slerpDir(axisDir, padNormal, insertDir, turn);
-    vehiclePos.copy(axisDir).multiplyScalar(altitude);
+    const pathT = THREE.MathUtils.smootherstep(t, 0.08, 0.98);
+    slerpDir(radial, padNormal, insertDir, pathT);
+    vehiclePos.copy(radial).multiplyScalar(altitude);
+    downrange.copy(pitchDir).addScaledVector(radial, -pitchDir.dot(radial));
+    if (downrange.lengthSq() < 1e-8) {
+      downrange.copy(pitchDir);
+    }
+    downrange.normalize();
+    const pitchStart = 0.12;
+    const pitchEnd = 0.7;
+    const pitchT = THREE.MathUtils.clamp((t - pitchStart) / (pitchEnd - pitchStart), 0, 1);
+    const gamma = pitchT * Math.PI * 0.48;
+    axisDir
+      .copy(radial)
+      .multiplyScalar(Math.cos(gamma))
+      .addScaledVector(downrange, Math.sin(gamma))
+      .normalize();
     quat.setFromUnitVectors(Y_UP, axisDir);
     vehicle.position.copy(vehiclePos);
     vehicle.quaternion.copy(quat);
@@ -534,10 +551,15 @@ export function createCz2fLaunch({
     if (craftSep > 0.05) {
       follow.addScaledVector(axisDir, craftSep * 0.04);
     }
-    const camDist = THREE.MathUtils.lerp(0.108, 0.42, THREE.MathUtils.smootherstep(t, 0, 0.7));
+    viewSide.crossVectors(radial, downrange);
+    if (viewSide.lengthSq() < 1e-8) {
+      viewSide.copy(profileSide);
+    }
+    viewSide.normalize();
+    const camDist = THREE.MathUtils.lerp(0.12, 0.2, THREE.MathUtils.clamp(t / 0.7, 0, 1));
     const closePos = follow.clone()
-      .addScaledVector(profileSide, camDist)
-      .addScaledVector(padNormal, 0.008);
+      .addScaledVector(viewSide, camDist)
+      .addScaledVector(radial, 0.006);
     const chaseOffset = follow.clone();
     if (chaseOffset.lengthSq() < 1e-12) {
       chaseOffset.copy(padNormal);
@@ -550,7 +572,7 @@ export function createCz2fLaunch({
     orbitBlend = launchOrbitBlend(t);
     cameraLocal.position.copy(closePos).lerp(chasePos, orbitBlend);
     cameraLocal.target.copy(follow).lerp(chaseLook, orbitBlend);
-    cameraLocal.up.copy(padNormal).lerp(WORLD_UP, orbitBlend).normalize();
+    cameraLocal.up.copy(radial).lerp(WORLD_UP, orbitBlend).normalize();
   }
 
   resetPose();
