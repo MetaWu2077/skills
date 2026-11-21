@@ -307,8 +307,8 @@ export function createCz2fLaunch({
   const Y_FAIR0 = Y_SEC0 + SEC_H;
   const FAIR_H = 6.15 * u;
   const Y_TOWER0 = Y_FAIR0 + FAIR_H;
-  const SHENZHOU_Y = Y_FAIR0 + 2.7 * u;
-  const SR = 0.82 * u;
+  const SR = 0.92 * u;
+  const SHENZHOU_Y = Y_FAIR0 + 1.12 * SR;
 
   const pad = latLonToVector3(padLatitude, padLongitude, 1);
   const padNormal = pad.clone().normalize();
@@ -425,13 +425,17 @@ export function createCz2fLaunch({
     new THREE.Vector2(CORE_R * 0.42, FAIR_H * 0.9),
     new THREE.Vector2(CORE_R * 0.08, FAIR_H),
   ];
+  const fairingMat = new THREE.MeshBasicMaterial({
+    color: WHITE,
+    side: THREE.DoubleSide,
+  });
   const fairingL = new THREE.Mesh(
     new THREE.LatheGeometry(fairingPts, 18, 0, Math.PI),
-    mat(WHITE)
+    fairingMat
   );
   const fairingR = new THREE.Mesh(
     new THREE.LatheGeometry(fairingPts, 18, Math.PI, Math.PI),
-    mat(WHITE)
+    fairingMat.clone()
   );
   fairingL.position.y = Y_FAIR0;
   fairingR.position.y = Y_FAIR0;
@@ -564,7 +568,12 @@ export function createCz2fLaunch({
     hingeL,
     hingeR
   );
-  shenzhouMini.position.y = SHENZHOU_Y;
+  shenzhouMini.position.set(0, SHENZHOU_Y, 0);
+  shenzhouMini.traverse((child) => {
+    if (child.isMesh) {
+      child.renderOrder = 12;
+    }
+  });
 
   const flame1 = new THREE.Mesh(
     new THREE.ConeGeometry(0.7 * u, 2.1 * u, 12, 1, true),
@@ -728,8 +737,10 @@ export function createCz2fLaunch({
     craftWorld.copy(vehiclePos).addScaledVector(axisDir, SHENZHOU_Y + craftSep * 2.4 * u);
     const merge = THREE.MathUtils.smootherstep(t, 0.73, 1);
     craftWorld.lerp(insertPos, merge);
-    const miniOrigin = craftWorld.clone().addScaledVector(axisDir, -SHENZHOU_Y);
-    shenzhouMini.position.copy(miniOrigin).sub(vehiclePos).applyQuaternion(invQuat.copy(quat).invert());
+    shenzhouMini.position
+      .copy(craftWorld)
+      .sub(vehiclePos)
+      .applyQuaternion(invQuat.copy(quat).invert());
 
     tower.position.copy(rest.tower).add(new THREE.Vector3(0, towerSep * 2.4 * u, 0));
     tower.visible = eventLocal(t, "boosters") < 0.15;
@@ -760,11 +771,11 @@ export function createCz2fLaunch({
       flame2.visible = false;
     }
 
-    fairingL.position.copy(rest.fairingL).add(new THREE.Vector3(-fairingSep * 1.7 * u, fairingSep * 0.35 * u, 0));
-    fairingL.rotation.z = fairingSep * 1.15;
-    fairingR.position.copy(rest.fairingR).add(new THREE.Vector3(fairingSep * 1.7 * u, fairingSep * 0.35 * u, 0));
-    fairingR.rotation.z = -fairingSep * 1.15;
-    const hideFairing = eventLocal(t, "cutoff") > 0.08;
+    fairingL.position.copy(rest.fairingL).add(new THREE.Vector3(-fairingSep * 2.2 * u, fairingSep * 0.4 * u, 0));
+    fairingL.rotation.z = fairingSep * 1.25;
+    fairingR.position.copy(rest.fairingR).add(new THREE.Vector3(fairingSep * 2.2 * u, fairingSep * 0.4 * u, 0));
+    fairingR.rotation.z = -fairingSep * 1.25;
+    const hideFairing = fairingSep > 0.72 || eventLocal(t, "cutoff") > 0.02;
     fairingL.visible = !hideFairing;
     fairingR.visible = !hideFairing;
 
