@@ -79,7 +79,7 @@ export const LAUNCH_EVENTS = [
     clock1: 508,
     kicker: "长征二号F · T+8 min 10 s",
     title: "飞船分离",
-    status: "神舟24号离开二级火箭",
+    status: "神舟24号离开火箭，转入入轨点",
   },
   {
     id: "arrays",
@@ -394,7 +394,10 @@ export function createCz2fLaunch({
   const radial = new THREE.Vector3();
   const downrange = new THREE.Vector3();
   const viewSide = new THREE.Vector3();
+  const craftWorld = new THREE.Vector3();
+  const insertPos = insertion.clone();
   const quat = new THREE.Quaternion();
+  const invQuat = new THREE.Quaternion();
   let orbitBlend = 0;
 
   const rest = {
@@ -483,6 +486,13 @@ export function createCz2fLaunch({
     const craftSep = sepAmount(eventLocal(t, "sep"));
     const arrays = THREE.MathUtils.smoothstep(eventLocal(t, "arrays"), 0.05, 0.78);
 
+    const craftCenterY = 0.76 * S;
+    craftWorld.copy(vehiclePos).addScaledVector(axisDir, craftCenterY + craftSep * 1.9 * S);
+    const merge = THREE.MathUtils.smootherstep(t, 0.73, 1);
+    craftWorld.lerp(insertPos, merge);
+    const miniOrigin = craftWorld.clone().addScaledVector(axisDir, -craftCenterY);
+    shenzhouMini.position.copy(miniOrigin).sub(vehiclePos).applyQuaternion(invQuat.copy(quat).invert());
+
     tower.position.copy(rest.tower).add(new THREE.Vector3(0, towerSep * 1.8 * S, 0));
     tower.visible = eventLocal(t, "boosters") < 0.15;
 
@@ -522,7 +532,6 @@ export function createCz2fLaunch({
     fairingR.visible = !hideFairing;
     fairingCap.visible = !hideFairing;
 
-    shenzhouMini.position.copy(rest.shenzhou).add(new THREE.Vector3(0, craftSep * 1.9 * S, 0));
     second.position.copy(rest.second).add(new THREE.Vector3(0.12 * S * craftSep, -craftSep * 1.5 * S, 0));
     second.rotation.z = craftSep * 0.4;
     if (eventLocal(t, "arrays") > 0.35) {
@@ -534,7 +543,7 @@ export function createCz2fLaunch({
     panelR.rotation.z = THREE.MathUtils.lerp(-1.32, 0, arrays);
     panelL.scale.set(THREE.MathUtils.lerp(0.18, 1, arrays), 1, 1);
     panelR.scale.set(THREE.MathUtils.lerp(0.18, 1, arrays), 1, 1);
-    shenzhouMini.visible = t < 0.97;
+    shenzhouMini.visible = t < 0.9;
 
     padDisc.visible = t < 0.55;
     const hideStack = eventLocal(t, "arrays") > 0.85;
@@ -547,10 +556,7 @@ export function createCz2fLaunch({
       });
     }
 
-    const follow = vehiclePos.clone();
-    if (craftSep > 0.05) {
-      follow.addScaledVector(axisDir, craftSep * 0.04);
-    }
+    const follow = craftWorld.clone();
     viewSide.crossVectors(downrange, radial);
     if (viewSide.lengthSq() < 1e-8) {
       viewSide.copy(profileSide);
@@ -582,7 +588,7 @@ export function createCz2fLaunch({
     group,
     update,
     getFocusPoint() {
-      return vehicle.position.clone();
+      return craftWorld.clone();
     },
     getCameraLocal() {
       return cameraLocal;
