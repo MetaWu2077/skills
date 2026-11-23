@@ -12,6 +12,7 @@ from urllib.parse import unquote, urlparse
 
 ROOT = Path(__file__).resolve().parent
 PUBLIC = ROOT / "public"
+SKILLS_ROOT = ROOT.parent
 DEFAULT_EARTH = Path("/tmp/threejs-earth-workspace/threejs-earth")
 DEFAULT_MEDIA_SPRITES = Path("/cursor/stores/self/media")
 DEFAULT_HOST = "127.0.0.1"
@@ -193,9 +194,25 @@ class PlaygroundHandler(BaseHTTPRequestHandler):
         self._send(f"Not found: {path}\n".encode(), "text/plain; charset=utf-8", 404)
 
     def resolve_file(self, rel: str) -> Path | None:
+        if rel in {"catalog.html", "catalog.css"}:
+            candidate = PUBLIC / rel
+            return candidate if candidate.is_file() else None
+
+        if rel.startswith("catalog-remote/"):
+            candidate = (PUBLIC / rel).resolve()
+            if PUBLIC in candidate.parents and candidate.is_file():
+                return candidate
+            return None
+
         if rel.startswith("playground/"):
             candidate = PUBLIC / rel.removeprefix("playground/")
             return candidate if candidate.is_file() else None
+
+        if rel.startswith("repo/"):
+            candidate = (SKILLS_ROOT / rel.removeprefix("repo/")).resolve()
+            if SKILLS_ROOT in candidate.parents and candidate.is_file():
+                return candidate
+            return None
 
         if rel == "src/cz2fLaunch.js":
             overlay = PUBLIC / "cz2fLaunch.js"
@@ -217,15 +234,19 @@ class PlaygroundHandler(BaseHTTPRequestHandler):
             return candidate
         return None
 
-    def do_GET(self) -> None:  # noqa: N802
-        parsed = urlparse(self.path)
-        rel = unquote(parsed.path).lstrip("/")
+    def serve_earth(self, rel: str) -> None:
         if rel == "" or rel.endswith("/"):
             rel = "index.html"
 
         if rel == "index.html":
             source = (self.earth_dir / "index.html").read_text(encoding="utf-8")
             html = inject_html(source)
+            if "<base " not in html:
+                html = html.replace(
+                    "<head>",
+                    '<head>\n    <base href="/earth/" />',
+                    1,
+                )
             self._send(html.encode("utf-8"), "text/html; charset=utf-8")
             return
 
@@ -245,7 +266,9 @@ class PlaygroundHandler(BaseHTTPRequestHandler):
         if path is None:
             self._not_found(rel)
             return
+        self.send_path(path)
 
+    def send_path(self, path: Path) -> None:
         data = path.read_bytes()
         content_type = mimetypes.guess_type(path.name)[0] or "application/octet-stream"
         if path.suffix == ".js":
@@ -255,6 +278,30 @@ class PlaygroundHandler(BaseHTTPRequestHandler):
         elif path.suffix == ".html":
             content_type = "text/html; charset=utf-8"
         self._send(data, content_type)
+
+    def do_GET(self) -> None:  # noqa: N802
+        parsed = urlparse(self.path)
+        rel = unquote(parsed.path).lstrip("/")
+
+        if rel in {"", "index.html"}:
+            catalog = PUBLIC / "catalog.html"
+            self.send_path(catalog)
+            return
+
+        if rel == "catalog.css":
+            self.send_path(PUBLIC / "catalog.css")
+            return
+
+        if rel == "earth" or rel.startswith("earth/"):
+            earth_rel = "" if rel == "earth" else rel.removeprefix("earth/")
+            self.serve_earth(earth_rel)
+            return
+
+        path = self.resolve_file(rel)
+        if path is None:
+            self._not_found(rel)
+            return
+        self.send_path(path)
 
 
 def main() -> int:
@@ -278,10 +325,11 @@ def main() -> int:
 
     server = ThreadingHTTPServer((args.host, args.port), PlaygroundHandler)
     url = f"http://{args.host}:{args.port}/"
-    print(f"Orbit playground")
+    print("Skills visual catalog")
     print(f"  Earth:   {earth}")
     print(f"  Sprites: {sprites or '(none found, using earth textures if present)'}")
-    print(f"  Open:    {url}")
+    print(f"  Catalog: {url}")
+    print(f"  Earth sample: {url}earth/")
     print("  Stop with Ctrl+C")
     try:
         server.serve_forever()
