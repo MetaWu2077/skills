@@ -14,7 +14,7 @@ export const LAUNCH_EVENTS = [
   {
     id: "liftoff",
     start: 0,
-    end: 0.1,
+    end: 0.05,
     clock0: 0,
     clock1: 18,
     kicker: "长征二号F · 酒泉",
@@ -23,13 +23,13 @@ export const LAUNCH_EVENTS = [
   },
   {
     id: "pitch",
-    start: 0.1,
+    start: 0.05,
     end: 0.2,
-    clock0: 25,
+    clock0: 12,
     clock1: 90,
     kicker: "长征二号F · 程序转弯",
     title: "程序转弯",
-    status: "爬升后向东右转，持续低头直到二级关机",
+    status: "垂直爬升约两秒后向东右转，持续低头直到二级关机",
   },
   {
     id: "boosters",
@@ -59,7 +59,7 @@ export const LAUNCH_EVENTS = [
     clock1: 214,
     kicker: "长征二号F · T+3 min 20 s",
     title: "整流罩抛离",
-    status: "整流罩对开抛掉，露出收拢太阳翼的神舟24号",
+    status: "整流罩对开抛掉，露出神舟24号",
   },
   {
     id: "cutoff",
@@ -69,7 +69,7 @@ export const LAUNCH_EVENTS = [
     clock1: 486,
     kicker: "长征二号F · T+7 min 50 s",
     title: "二级关机",
-    status: "二级关机，箭体接近水平，太阳翼仍收拢",
+    status: "二级关机，箭体接近水平",
   },
   {
     id: "sep",
@@ -79,7 +79,7 @@ export const LAUNCH_EVENTS = [
     clock1: 508,
     kicker: "长征二号F · T+8 min 10 s",
     title: "星箭分离",
-    status: "神舟24号离开二级，太阳翼保持收拢",
+    status: "神舟24号离开二级火箭",
   },
   {
     id: "coast",
@@ -89,7 +89,7 @@ export const LAUNCH_EVENTS = [
     clock1: 520,
     kicker: "长征二号F · T+8 min 28 s",
     title: "自由飞行",
-    status: "飞船已离开火箭，太阳翼仍收拢",
+    status: "飞船已离开火箭，转入入轨点",
   },
   {
     id: "arrays",
@@ -99,7 +99,7 @@ export const LAUNCH_EVENTS = [
     clock1: 560,
     kicker: "长征二号F · T+8 min 40 s",
     title: "太阳翼展开",
-    status: "飞船自由飞行后太阳翼展开，接入在轨剖面",
+    status: "接入在轨神舟剖面",
   },
 ];
 
@@ -110,7 +110,6 @@ const DARK = 0x2a2e34;
 const NOZZLE = 0x14171c;
 const METAL = 0x8d949c;
 const GREEN = 0x4f6a45;
-const PANEL_FRAME = 0xd4b24a;
 const RETURN = 0xc5c1b8;
 const ORBITAL = 0xeeeae3;
 const FLAME_CORE = 0xfff2b0;
@@ -184,22 +183,6 @@ function makeChinaTexture() {
     ctx.textAlign = "center";
     ctx.textBaseline = "middle";
     ctx.fillText("中国", 128, 38);
-  });
-}
-
-function makePanelTexture() {
-  return canvasTexture(256, 72, (ctx) => {
-    ctx.fillStyle = "#1c3f96";
-    ctx.fillRect(0, 0, 256, 72);
-    ctx.fillStyle = "#2a4dad";
-    for (let col = 0; col < 10; col += 1) {
-      for (let row = 0; row < 2; row += 1) {
-        ctx.fillRect(5 + col * 25, 6 + row * 32, 22, 28);
-      }
-    }
-    ctx.strokeStyle = "#d7b24c";
-    ctx.lineWidth = 4;
-    ctx.strokeRect(2, 2, 252, 68);
   });
 }
 
@@ -295,7 +278,9 @@ export function createCz2fLaunch({
   const group = new THREE.Group();
   group.name = "CZ-2F launch";
 
-  const u = 0.00415;
+  const u = 0.0054;
+  const PAD_ALT = 1.0012;
+  const PITCH_START = 0.05;
   const CORE_R = u;
   const BOOST_R = 0.67 * u;
   const Y_CORE0 = 1.15 * u;
@@ -330,28 +315,70 @@ export function createCz2fLaunch({
   profileSide.normalize();
 
   const padDisc = new THREE.Mesh(
-    new THREE.CircleGeometry(0.018, 40),
+    new THREE.CircleGeometry(0.028, 40),
     new THREE.MeshBasicMaterial({
       color: 0x6a737c,
       transparent: true,
-      opacity: 0.85,
+      opacity: 0.92,
       side: THREE.DoubleSide,
       depthWrite: false,
     })
   );
   padDisc.quaternion.setFromUnitVectors(new THREE.Vector3(0, 0, 1), padNormal);
-  padDisc.position.copy(padNormal).multiplyScalar(1.0015);
+  padDisc.position.copy(padNormal).multiplyScalar(PAD_ALT);
   padDisc.renderOrder = 6;
   group.add(padDisc);
 
+  const gantry = new THREE.Group();
+  gantry.name = "jiuquan-gantry";
+  const gantryH = STACK_H * 0.94;
+  const gantryW = 4.4 * u;
+  const gantryMat = mat(0x5a6270);
+  const gantryDark = mat(0x3a4048);
+  [-1, 1].forEach((sx) => {
+    [-1, 1].forEach((sz) => {
+      const leg = cyl(0.16 * u, 0.2 * u, gantryH, 0x5a6270, 6);
+      leg.position.set(sx * gantryW * 0.42, gantryH * 0.5, sz * gantryW * 0.42);
+      gantry.add(leg);
+    });
+  });
+  for (let level = 1; level <= 7; level += 1) {
+    const y = (level / 7) * gantryH * 0.96;
+    const deck = new THREE.Mesh(
+      new THREE.BoxGeometry(gantryW, 0.1 * u, gantryW),
+      gantryMat
+    );
+    deck.position.y = y;
+    gantry.add(deck);
+    const rail = new THREE.Mesh(
+      new THREE.BoxGeometry(gantryW * 1.05, 0.22 * u, 0.12 * u),
+      gantryDark
+    );
+    rail.position.set(0, y + 0.18 * u, gantryW * 0.5);
+    gantry.add(rail);
+  }
+  const hammer = new THREE.Mesh(
+    new THREE.BoxGeometry(gantryW * 1.35, 0.55 * u, gantryW * 0.55),
+    gantryDark
+  );
+  hammer.position.set(0, gantryH * 0.88, gantryW * 0.55);
+  gantry.add(hammer);
+  const arm = new THREE.Mesh(
+    new THREE.BoxGeometry(0.22 * u, 0.18 * u, gantryW * 0.7),
+    mat(METAL)
+  );
+  arm.position.set(0, STACK_H * 0.62, gantryW * 0.85);
+  gantry.add(arm);
+  gantry.quaternion.setFromUnitVectors(Y_UP, padNormal);
+  gantry.position
+    .copy(padNormal)
+    .multiplyScalar(PAD_ALT)
+    .addScaledVector(profileSide, -0.02)
+    .addScaledVector(pitchDir, -0.016);
+  group.add(gantry);
+
   const flagTex = makeFlagTexture();
   const chinaTex = makeChinaTexture();
-  const panelTex = makePanelTexture();
-  const panelMat = new THREE.MeshBasicMaterial({
-    map: panelTex,
-    side: THREE.DoubleSide,
-  });
-  const panelBack = mat(0x1a2744);
 
   function addNozzle(parent, x, z, scale = 1) {
     const bell = cyl(0.22 * u * scale, 0.42 * u * scale, 1.05 * u * scale, NOZZLE, 14);
@@ -491,33 +518,6 @@ export function createCz2fLaunch({
     tower.add(fin);
   }
 
-  function makeWing() {
-    const wing = new THREE.Group();
-    const segW = 1.05 * SR;
-    const segH = 1.55 * SR;
-    for (let i = 0; i < 4; i += 1) {
-      const face = new THREE.Mesh(
-        new THREE.BoxGeometry(segW, 0.045 * SR, segH),
-        panelMat
-      );
-      const back = new THREE.Mesh(
-        new THREE.BoxGeometry(segW * 0.98, 0.02 * SR, segH * 0.98),
-        panelBack
-      );
-      back.position.y = -0.03 * SR;
-      const cell = new THREE.Group();
-      cell.add(face, back);
-      cell.position.x = -segW * (i + 0.5);
-      const frame = new THREE.Mesh(
-        new THREE.BoxGeometry(segW, 0.06 * SR, 0.06 * SR),
-        mat(PANEL_FRAME)
-      );
-      frame.position.set(-segW * (i + 0.5), 0, segH * 0.5);
-      wing.add(cell, frame);
-    }
-    return wing;
-  }
-
   const shenzhouMini = new THREE.Group();
   shenzhouMini.name = "shenzhou-mini";
 
@@ -562,16 +562,6 @@ export function createCz2fLaunch({
   const probe = cyl(0.08 * SR, 0.05 * SR, 0.28 * SR, DARK, 8);
   probe.position.y = 3.58 * SR;
 
-  const hingeL = new THREE.Group();
-  const hingeR = new THREE.Group();
-  hingeL.position.set(-SR * 1.02, 0.05 * SR, 0);
-  hingeR.position.set(SR * 1.02, 0.05 * SR, 0);
-  const panelL = makeWing();
-  const panelR = makeWing();
-  panelR.rotation.y = Math.PI;
-  hingeL.add(panelL);
-  hingeR.add(panelR);
-
   shenzhouMini.add(
     service,
     greenBand,
@@ -586,9 +576,7 @@ export function createCz2fLaunch({
     orbFlag,
     dockCollar,
     dockPetal,
-    probe,
-    hingeL,
-    hingeR
+    probe
   );
   shenzhouMini.position.set(0, SHENZHOU_Y, 0);
   shenzhouMini.traverse((child) => {
@@ -652,18 +640,11 @@ export function createCz2fLaunch({
     boosters: boosters.map((booster) => booster.position.clone()),
   };
 
-  const FOLD_ANGLE = 1.52;
   const BOOSTER_SEP_T = 0.2;
   const STAGE_SEP_T = 0.34;
   const FAIRING_SEP_T = 0.48;
   const TOWER_SEP_T = 0.14;
   const CRAFT_SEP_T = 0.73;
-
-  function setPanels(amount) {
-    const open = THREE.MathUtils.clamp(amount, 0, 1);
-    hingeL.rotation.z = THREE.MathUtils.lerp(FOLD_ANGLE, 0, open);
-    hingeR.rotation.z = THREE.MathUtils.lerp(-FOLD_ANGLE, 0, open);
-  }
 
   function setOpacity(obj, opacity) {
     const shown = opacity > 0.05;
@@ -686,15 +667,15 @@ export function createCz2fLaunch({
 
   function fillPose(t, pose) {
     const climb = THREE.MathUtils.smoothstep(t, 0.018, 1);
-    const altitude = THREE.MathUtils.lerp(1.0034, orbitRadius, climb ** 1.08);
-    const pathT = THREE.MathUtils.smootherstep(t, 0.08, 0.98);
+    const altitude = THREE.MathUtils.lerp(PAD_ALT, orbitRadius, climb ** 1.08);
+    const pathT = THREE.MathUtils.smootherstep(t, PITCH_START, 0.98);
     slerpDir(pose.radial, padNormal, insertDir, pathT);
     pose.downrange.copy(pitchDir).addScaledVector(pose.radial, -pitchDir.dot(pose.radial));
     if (pose.downrange.lengthSq() < 1e-8) {
       pose.downrange.copy(pitchDir);
     }
     pose.downrange.normalize();
-    const pitchT = THREE.MathUtils.clamp((t - 0.12) / 0.58, 0, 1);
+    const pitchT = THREE.MathUtils.clamp((t - PITCH_START) / (0.7 - PITCH_START), 0, 1);
     const gamma = pitchT * Math.PI * 0.48;
     pose.axisDir
       .copy(pose.radial)
@@ -783,7 +764,6 @@ export function createCz2fLaunch({
     flame1Core.visible = true;
     flame2.visible = false;
     flame2Core.visible = false;
-    setPanels(0);
   }
 
   function update(progress) {
@@ -796,7 +776,6 @@ export function createCz2fLaunch({
 
     const cutoff = eventLocal(t, "cutoff");
     const craftSep = sepAmount(eventLocal(t, "sep"));
-    const arrays = THREE.MathUtils.smoothstep(eventLocal(t, "arrays"), 0.02, 0.82);
     const stageStarted = t >= STAGE_SEP_T;
 
     craftWorld.copy(vehiclePos).addScaledVector(axisDir, SHENZHOU_Y + craftSep * 2.4 * u);
@@ -888,9 +867,9 @@ export function createCz2fLaunch({
       flame2Core.scale.copy(flame2.scale);
     }
 
-    setPanels(arrays);
     shenzhouMini.visible = t < 0.97;
-    padDisc.visible = t < 0.55;
+    padDisc.visible = t < 0.42;
+    gantry.visible = t < 0.38;
     if (eventLocal(t, "arrays") > 0.55) {
       second.visible = false;
       core.visible = false;
@@ -907,16 +886,16 @@ export function createCz2fLaunch({
       viewSide.copy(profileSide);
     }
     viewSide.normalize();
-    const fullStack = 1 - THREE.MathUtils.smootherstep(t, 0.02, 0.16);
-    const lookY = THREE.MathUtils.lerp(STACK_H * 0.46, SHENZHOU_Y, 1 - fullStack);
+    const fullStack = 1 - THREE.MathUtils.smootherstep(t, 0.04, 0.2);
+    const lookY = THREE.MathUtils.lerp(STACK_H * 0.4, SHENZHOU_Y, 1 - fullStack);
     const follow = vehiclePos.clone().addScaledVector(axisDir, lookY);
     if (craftSep > 0.08) {
       follow.copy(craftWorld);
     }
-    const camDist = THREE.MathUtils.lerp(0.28, 0.16, THREE.MathUtils.smootherstep(t, 0, 0.26));
+    const camDist = THREE.MathUtils.lerp(0.155, 0.17, THREE.MathUtils.smootherstep(t, 0, 0.28));
     const closePos = follow.clone()
       .addScaledVector(viewSide, camDist)
-      .addScaledVector(radial, THREE.MathUtils.lerp(0.018, 0.006, 1 - fullStack));
+      .addScaledVector(radial, THREE.MathUtils.lerp(0.008, 0.006, 1 - fullStack));
     const chaseOffset = follow.clone();
     if (chaseOffset.lengthSq() < 1e-12) {
       chaseOffset.copy(padNormal);
