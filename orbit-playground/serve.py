@@ -277,6 +277,8 @@ class PlaygroundHandler(BaseHTTPRequestHandler):
             content_type = "text/css; charset=utf-8"
         elif path.suffix == ".html":
             content_type = "text/html; charset=utf-8"
+        elif path.suffix == ".mp4":
+            content_type = "video/mp4"
         self._send(data, content_type)
 
     def do_GET(self) -> None:  # noqa: N802
@@ -290,6 +292,18 @@ class PlaygroundHandler(BaseHTTPRequestHandler):
 
         if rel == "catalog.css":
             self.send_path(PUBLIC / "catalog.css")
+            return
+
+        if rel in {"illusion/launch-site", "illusion/launch-site/"}:
+            self.send_path(PUBLIC / "illusion-launch-site.html")
+            return
+
+        if rel == "illusion/launch-site/preview.mp4":
+            preview = SKILLS_ROOT / "perspective-illusion" / "work" / "launch-site" / "preview.mp4"
+            if preview.is_file():
+                self.send_path(preview)
+                return
+            self._not_found(rel)
             return
 
         if rel == "earth" or rel.startswith("earth/"):
